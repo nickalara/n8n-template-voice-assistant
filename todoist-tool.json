@@ -1,0 +1,104 @@
+{
+  "name": "Todoist Tool - Create Personal Task",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "execute-workflow-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "resource": "task",
+        "operation": "create",
+        "project": {
+          "__rl": true,
+          "value": "Inbox",
+          "mode": "name",
+          "cachedResultName": "Inbox"
+        },
+        "content": "={{ $json.title }}",
+        "additionalFields": {
+          "description": "={{ $json.description || '' }}",
+          "dueString": "={{ $json.due_date || '' }}",
+          "priority": "={{ $json.priority || 4 }}"
+        }
+      },
+      "id": "todoist-create-task",
+      "name": "Create Todoist Task",
+      "type": "n8n-nodes-base.todoist",
+      "typeVersion": 2.1,
+      "position": [450, 300],
+      "credentials": {
+        "todoistApi": {
+          "id": "YOUR_TODOIST_CREDENTIAL_ID",
+          "name": "Todoist account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result-field",
+              "name": "result",
+              "value": "=✅ Added to Todoist: **{{ $json.content }}**\n{{ $json.due ? '📅 Due: ' + $json.due.string : '' }}\n{{ $json.priority > 1 ? '⚡ Priority: ' + (['', 'p1 (Urgent)', 'p2 (High)', 'p3 (Normal)', 'p4 (Low)'][$json.priority] || 'Normal') : '' }}\n🔗 Link: {{ $json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "task-url",
+              "name": "task_url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "task-id",
+              "name": "task_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format-response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Create Todoist Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Todoist Task": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "pinData": {}
+}

@@ -1,0 +1,109 @@
+{
+  "name": "Trello Tool - Create Project Card",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "execute-workflow-trigger",
+      "name": "Execute Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "resource": "card",
+        "operation": "create",
+        "boardId": {
+          "__rl": true,
+          "value": "YOUR_DEFAULT_BOARD_ID",
+          "mode": "id",
+          "cachedResultName": "My Project Board"
+        },
+        "listId": {
+          "__rl": true,
+          "value": "={{ $json.list_id || 'YOUR_DEFAULT_LIST_ID' }}",
+          "mode": "id",
+          "cachedResultName": "To Do"
+        },
+        "name": "={{ $json.title }}",
+        "additionalFields": {
+          "description": "={{ $json.description }}",
+          "position": "bottom"
+        }
+      },
+      "id": "trello-create-card",
+      "name": "Create Trello Card",
+      "type": "n8n-nodes-base.trello",
+      "typeVersion": 1,
+      "position": [450, 300],
+      "credentials": {
+        "trelloApi": {
+          "id": "YOUR_TRELLO_CREDENTIAL_ID",
+          "name": "Trello account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "result-field",
+              "name": "result",
+              "value": "=✅ Created Trello card: **{{ $json.name }}**\n📋 Board: {{ $json.board.name }}\n📝 List: {{ $json.list.name }}\n🔗 Link: {{ $json.shortUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "card-url",
+              "name": "card_url",
+              "value": "={{ $json.shortUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "card-id",
+              "name": "card_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format-response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Execute Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Create Trello Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Trello Card": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "pinData": {}
+}

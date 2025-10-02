@@ -1,0 +1,485 @@
+{
+  "name": "Personal Productivity Voice Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "trigger": ["app_mention"],
+        "watchWorkspace": true,
+        "downloadFiles": true
+      },
+      "id": "slack-trigger",
+      "name": "Slack Trigger",
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "GENERATED_ON_ACTIVATION",
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.files }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "array",
+                      "operation": "notEmpty"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.files[0].mimetype }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "voice_message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.text }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "text_message"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "switch-message-type",
+      "name": "Check Message Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "file",
+        "operation": "get",
+        "fileId": "={{ $json.files[0].id }}"
+      },
+      "id": "slack-get-file",
+      "name": "Get Voice File from Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [650, 200],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "YOUR_SLACK_OAUTH2_CREDENTIAL_ID",
+          "name": "Slack OAuth2 account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "en"
+        }
+      },
+      "id": "openai-transcribe",
+      "name": "Transcribe Voice Note",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [850, 200],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "transcript-field",
+              "name": "transcript",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "user-field",
+              "name": "user",
+              "value": "={{ $('Slack Trigger').item.json.user }}",
+              "type": "string"
+            },
+            {
+              "id": "channel-field",
+              "name": "channel",
+              "value": "={{ $('Slack Trigger').item.json.channel }}",
+              "type": "string"
+            },
+            {
+              "id": "ts-field",
+              "name": "thread_ts",
+              "value": "={{ $('Slack Trigger').item.json.ts }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-voice-data",
+      "name": "Prepare Voice Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1050, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "text-field",
+              "name": "transcript",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "user-field",
+              "name": "user",
+              "value": "={{ $json.user }}",
+              "type": "string"
+            },
+            {
+              "id": "channel-field",
+              "name": "channel",
+              "value": "={{ $json.channel }}",
+              "type": "string"
+            },
+            {
+              "id": "ts-field",
+              "name": "thread_ts",
+              "value": "={{ $json.ts }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-text-data",
+      "name": "Prepare Text Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.transcript }}",
+        "hasOutputParser": false,
+        "options": {
+          "systemMessage": "You are a personal productivity assistant. Your job is to analyze the user's request and use the appropriate tools to help them manage their tasks and schedule.\n\nYou have access to three tools:\n1. **Trello Tool** - Use this to create project tasks and cards on their Trello board\n   - Parameters: title (required), description (optional), list_id (optional, defaults to To Do)\n2. **Outlook Calendar Tool** - Use this to schedule events, meetings, or time blocks in their calendar\n   - Parameters: title (required), start_time (ISO format), end_time (ISO format), description (optional)\n3. **Todoist Tool** - Use this to create quick personal tasks with optional due dates and priorities\n   - Parameters: title (required), description (optional), due_date (natural language like 'tomorrow', 'next Friday'), priority (1-4: 1=urgent, 2=high, 3=normal, 4=low)\n\nAnalyze the user's request and intelligently determine:\n- Which tool(s) to use (you can use multiple tools for one request)\n- Extract relevant details like titles, descriptions, dates, priorities\n- For Trello: Determine appropriate list based on keywords (use default list if not specified)\n- For Todoist: Auto-detect priority levels based on urgency language in the request\n- For Calendar: Determine event duration and timing, default to 1 hour if not specified\n\nBe helpful and always confirm what actions you took with specific details."
+        }
+      },
+      "id": "ai-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [1050, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": "REPLACE_WITH_TRELLO_WORKFLOW_ID",
+        "description": "Creates a card on your Trello project board. Use this when the user wants to log a project task, work item, or something that needs to be tracked on their board.",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.title }}",
+            "description": "={{ $json.description }}",
+            "list_id": "={{ $json.list_id }}"
+          }
+        }
+      },
+      "id": "trello-tool",
+      "name": "Trello Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [850, 150]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": "REPLACE_WITH_OUTLOOK_WORKFLOW_ID",
+        "description": "Schedules an event or time block in the user's Outlook Calendar. Use this when the user wants to schedule a meeting, block focus time, or create any calendar event.",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.title }}",
+            "start_time": "={{ $json.start_time }}",
+            "end_time": "={{ $json.end_time }}",
+            "description": "={{ $json.description }}"
+          }
+        }
+      },
+      "id": "outlook-tool",
+      "name": "Outlook Calendar Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": "REPLACE_WITH_TODOIST_WORKFLOW_ID",
+        "description": "Creates a personal task in Todoist with an optional due date and priority. Use this for quick personal tasks, reminders, or to-dos that aren't necessarily project-related.",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "title": "={{ $json.title }}",
+            "description": "={{ $json.description }}",
+            "due_date": "={{ $json.due_date }}",
+            "priority": "={{ $json.priority }}"
+          }
+        }
+      },
+      "id": "todoist-tool",
+      "name": "Todoist Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [850, 450]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $json.channel }}",
+          "mode": "id"
+        },
+        "text": "=✅ **Task completed!**\n\n{{ $json.output }}\n\n_Processed from your voice note_",
+        "otherOptions": {
+          "thread_ts": "={{ $json.thread_ts }}"
+        }
+      },
+      "id": "slack-reply",
+      "name": "Send Confirmation to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1450, 300],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "YOUR_SLACK_OAUTH2_CREDENTIAL_ID",
+          "name": "Slack OAuth2 account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "merge-field",
+              "name": "channel",
+              "value": "={{ $('Prepare Voice Data').item.json.channel || $('Prepare Text Data').item.json.channel }}",
+              "type": "string"
+            },
+            {
+              "id": "merge-ts",
+              "name": "thread_ts",
+              "value": "={{ $('Prepare Voice Data').item.json.thread_ts || $('Prepare Text Data').item.json.thread_ts }}",
+              "type": "string"
+            },
+            {
+              "id": "merge-output",
+              "name": "output",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "merge-data",
+      "name": "Merge Response Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1250, 300]
+    }
+  ],
+  "connections": {
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Message Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Message Type": {
+      "main": [
+        [
+          {
+            "node": "Get Voice File from Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Text Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Voice File from Slack": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Voice Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Voice Note": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Data": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Text Data": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Merge Response Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trello Tool": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outlook Calendar Tool": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todoist Tool": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Response Data": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
